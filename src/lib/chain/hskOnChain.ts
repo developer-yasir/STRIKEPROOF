@@ -20,7 +20,7 @@ export const HSK_TESTNET_CHAIN = defineChain({
   blockExplorers: {
     default: {
       name: "HSK Testnet Explorer",
-      url: "https://testnet-explorer.hsk.xyz",
+      url: "https://testnet-explorer.hskchain.net",
     },
   },
 });
@@ -190,7 +190,7 @@ export async function anchorProofAndSettlementOnChain(params: {
       attestationId: attestationId?.toString(),
       authorizeTxHash,
       settleTxHash,
-      explorerUrl: `https://testnet-explorer.hsk.xyz/tx/${finalTx}`,
+      explorerUrl: `https://testnet-explorer.hskchain.net/tx/${finalTx}`,
     };
   } catch (err) {
     return {
@@ -229,7 +229,7 @@ export async function toggleKillSwitchOnChain(
       success: true,
       emergencyFrozen: freeze,
       txHash,
-      explorerUrl: `https://testnet-explorer.hsk.xyz/tx/${txHash}`,
+      explorerUrl: `https://testnet-explorer.hskchain.net/tx/${txHash}`,
     };
   } catch (err) {
     return {

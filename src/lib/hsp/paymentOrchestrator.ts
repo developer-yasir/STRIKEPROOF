@@ -243,7 +243,7 @@ export async function executeHspBountySettlement(
       txSignature: txSig,
       explorerUrl: txSig.startsWith("0x")
         ? `${explorerBase}${txSig}`
-        : `https://testnet-explorer.hsk.xyz/address/${process.env.NEXT_PUBLIC_MANDATE_REGISTRY_ADDRESS || "0x5d56e4C9BA7dB41c478eB401B60C24beD37f8B80"}`,
+        : `https://testnet-explorer.hskchain.net/address/${process.env.NEXT_PUBLIC_MANDATE_REGISTRY_ADDRESS || "0x5d56e4C9BA7dB41c478eB401B60C24beD37f8B80"}`,
       cartMandate,
       eip712TypedData: prepared.eip712 as unknown as Record<string, unknown>,
       steps,
@@ -383,7 +383,7 @@ export async function executeHspBountySettlement(
     status: "payment-finalized",
     attributionVerified: true,
     txSignature: "pending_hsp_qa_allowlist (anchored on HSK Testnet 133)",
-    explorerUrl: `https://testnet-explorer.hsk.xyz/address/${registryAddress}`,
+    explorerUrl: `https://testnet-explorer.hskchain.net/address/${registryAddress}`,
     cartMandate,
     eip712TypedData: eip712Payload as unknown as Record<string, unknown>,
     steps,

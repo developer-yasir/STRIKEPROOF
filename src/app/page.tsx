@@ -1090,7 +1090,7 @@ contract CustomDeFiVault {
                   <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px]">
                     <span className="truncate text-slate-300">{c.address}</span>
                     <a
-                      href={`https://testnet-explorer.hsk.xyz/address/${c.address}`}
+                      href={`https://testnet-explorer.hskchain.net/address/${c.address}`}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex shrink-0 items-center gap-1 text-cyan-300 hover:underline"
