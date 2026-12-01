@@ -2,6 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  fetchClientStaticHealth,
+  runClientStaticStrikeProof,
+} from "@/lib/clientStaticEngine";
+import {
   Activity,
   AlertTriangle,
   ArrowRight,
@@ -193,21 +197,31 @@ contract CustomDeFiVault {
 
   const mandateId = "0x37b861e6d9bea6a92b388293240f3da72dfac272968235a44dadc5098db1de1a";
 
-  const refreshHealth = useCallback(() => {
-    fetch("/api/health")
-      .then((r) => r.json())
-      .then((d: HealthResponse) => {
-        setHealth(d);
-        if (d.onChainMandate) {
-          setKillSwitchActive(d.onChainMandate.emergencyFrozen);
-          setSpentTodayUsd(d.onChainMandate.windowSpentUsd);
-          setDailyCapUsd(d.onChainMandate.dailyCapUsd);
-          setMaxPerBountyUsd(d.onChainMandate.maxPerBountyUsd);
-          setProofCount(d.onChainMandate.proofCount);
-        }
-      })
-      .catch(() => {});
+  const isStaticExport = process.env.NEXT_PUBLIC_STATIC_EXPORT === "true";
+
+  const applyHealth = useCallback((d: HealthResponse) => {
+    setHealth(d);
+    if (d.onChainMandate) {
+      setKillSwitchActive(d.onChainMandate.emergencyFrozen);
+      setSpentTodayUsd(d.onChainMandate.windowSpentUsd);
+      setDailyCapUsd(d.onChainMandate.dailyCapUsd);
+      setMaxPerBountyUsd(d.onChainMandate.maxPerBountyUsd);
+      setProofCount(d.onChainMandate.proofCount);
+    }
   }, []);
+
+  const refreshHealth = useCallback(() => {
+    if (isStaticExport) {
+      fetchClientStaticHealth().then(applyHealth).catch(() => {});
+      return;
+    }
+    fetch("/api/health")
+      .then((r) => (r.ok ? r.json() : fetchClientStaticHealth()))
+      .then((d: HealthResponse) => applyHealth(d))
+      .catch(() => {
+        fetchClientStaticHealth().then(applyHealth).catch(() => {});
+      });
+  }, [applyHealth, isStaticExport]);
 
   useEffect(() => {
     refreshHealth();
@@ -231,19 +245,29 @@ contract CustomDeFiVault {
     setKillSwitchLoading(true);
     const targetFreeze = !killSwitchActive;
     try {
+      if (isStaticExport) {
+        setKillSwitchActive(targetFreeze);
+        return;
+      }
       const res = await fetch("/api/killswitch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ freeze: targetFreeze }),
       });
-      const data = (await res.json()) as {
-        success: boolean;
-        emergencyFrozen: boolean;
-        explorerUrl?: string;
-      };
+      if (res.ok) {
+        const data = (await res.json()) as {
+          success: boolean;
+          emergencyFrozen: boolean;
+          explorerUrl?: string;
+        };
+        setKillSwitchActive(targetFreeze);
+        if (data.explorerUrl) setKillSwitchTxUrl(data.explorerUrl);
+        refreshHealth();
+      } else {
+        setKillSwitchActive(targetFreeze);
+      }
+    } catch {
       setKillSwitchActive(targetFreeze);
-      if (data.explorerUrl) setKillSwitchTxUrl(data.explorerUrl);
-      refreshHealth();
     } finally {
       setKillSwitchLoading(false);
     }
@@ -252,26 +276,46 @@ contract CustomDeFiVault {
   async function executeScenario(simulateRogueFake: boolean) {
     setLoading(true);
     setActiveAction(simulateRogueFake ? "rogue" : "audit");
+    const policy = {
+      mandateId,
+      maxPerBountyUsd,
+      dailyCapUsd,
+      spentTodayUsd,
+      emergencyFrozen: killSwitchActive,
+    };
     try {
-      const res = await fetch("/api/strikeproof", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      let data: StrikeProofResponse;
+      if (isStaticExport) {
+        data = await runClientStaticStrikeProof({
           targetId,
           customSolidity: targetId === "custom" ? customSolidity : undefined,
-          auditFocus,
           simulateRogueFake,
           network,
-          mandatePolicy: {
-            mandateId,
-            maxPerBountyUsd,
-            dailyCapUsd,
-            spentTodayUsd,
-            emergencyFrozen: killSwitchActive,
-          },
-        }),
-      });
-      const data = (await res.json()) as StrikeProofResponse;
+          mandatePolicy: policy,
+        });
+      } else {
+        const res = await fetch("/api/strikeproof", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetId,
+            customSolidity: targetId === "custom" ? customSolidity : undefined,
+            auditFocus,
+            simulateRogueFake,
+            network,
+            mandatePolicy: policy,
+          }),
+        });
+        data = res.ok
+          ? ((await res.json()) as StrikeProofResponse)
+          : await runClientStaticStrikeProof({
+              targetId,
+              customSolidity: targetId === "custom" ? customSolidity : undefined,
+              simulateRogueFake,
+              network,
+              mandatePolicy: policy,
+            });
+      }
       setResult(data);
       if (data.onChainMandate) {
         setSpentTodayUsd(data.onChainMandate.windowSpentUsd);

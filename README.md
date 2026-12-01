@@ -8,6 +8,8 @@
 [![Smart Contracts: Hardhat 3/3 Passing](https://img.shields.io/badge/Solidity%20Tests-3%2F3%20Passing-10b981.svg)](./contracts/test/StrikeProofExploit.test.ts)
 
 > Built for **HSK Chain Horizon Hackathon · Seoul** — *Track 2: Agent Payments & A2A Settlement (HSP: HashKey Settlement Platform)*
+>
+> 🌐 **Live GitHub Pages Demo:** [https://developer-yasir.github.io/STRIKEPROOF/](https://developer-yasir.github.io/STRIKEPROOF/)
 
 ---
 
