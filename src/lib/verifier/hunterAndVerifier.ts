@@ -16,6 +16,12 @@ export interface AuditRunRequest {
   mandatePolicy: MandatePolicyState;
 }
 
+export type AiAnalysisSource =
+  | "DEEPSEEK_LIVE"
+  | "GEMINI_LIVE"
+  | "OPENAI_LIVE"
+  | "DETERMINISTIC_STATIC_ENGINE";
+
 export interface AuditRunResult {
   passed: boolean;
   blockedReason?: string;
@@ -23,7 +29,7 @@ export interface AuditRunResult {
   contractAddress: string;
   severity: "CRITICAL" | "HIGH" | "MEDIUM" | "NONE";
   vulnerabilityTitle: string;
-  aiAnalysisSource: "GEMINI_LIVE" | "OPENAI_LIVE" | "DETERMINISTIC_STATIC_ENGINE";
+  aiAnalysisSource: AiAnalysisSource;
   forkMetrics: {
     vaultBalanceBeforeUsd: number;
     vaultBalanceAfterUsd: number;
@@ -46,13 +52,89 @@ export interface AuditRunResult {
   terminalLogs: string[];
 }
 
+function parseSeverityFromText(text: string): "CRITICAL" | "HIGH" | "MEDIUM" {
+  const upper = text.toUpperCase();
+  return upper.includes("CRITICAL") ? "CRITICAL" : upper.includes("HIGH") ? "HIGH" : "MEDIUM";
+}
+
+async function callOpenAiCompatibleAudit(
+  endpoint: string,
+  apiKey: string,
+  model: string,
+  source: "DEEPSEEK_LIVE" | "OPENAI_LIVE",
+  soliditySource: string
+): Promise<{
+  source: AiAnalysisSource;
+  finding: string;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM";
+} | null> {
+  try {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey.trim()}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        max_tokens: 220,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are a Web3 smart-contract whitehat security auditor. Respond in 2 concise sentences stating severity (CRITICAL/HIGH/MEDIUM) and the exact vulnerable function/mechanism.",
+          },
+          {
+            role: "user",
+            content: `Audit this Solidity contract:\n\n${soliditySource.slice(0, 4000)}`,
+          },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const text = json.choices?.[0]?.message?.content?.trim();
+    if (!text) return null;
+    return { source, finding: text, severity: parseSeverityFromText(text) };
+  } catch {
+    return null;
+  }
+}
+
 async function analyzeWithOptionalLlm(
   soliditySource: string
 ): Promise<{
-  source: "GEMINI_LIVE" | "OPENAI_LIVE" | "DETERMINISTIC_STATIC_ENGINE";
+  source: AiAnalysisSource;
   finding: string;
   severity: "CRITICAL" | "HIGH" | "MEDIUM";
 }> {
+  const deepseekKey = process.env.DEEPSEEK_API_KEY;
+  if (deepseekKey && deepseekKey.trim().length > 10) {
+    const result = await callOpenAiCompatibleAudit(
+      "https://api.deepseek.com/chat/completions",
+      deepseekKey,
+      "deepseek-chat",
+      "DEEPSEEK_LIVE",
+      soliditySource
+    );
+    if (result) return result;
+  }
+
+  const openaiKey = process.env.OPENAI_API_KEY;
+  if (openaiKey && openaiKey.trim().length > 10) {
+    const result = await callOpenAiCompatibleAudit(
+      "https://api.openai.com/v1/chat/completions",
+      openaiKey,
+      "gpt-4o-mini",
+      "OPENAI_LIVE",
+      soliditySource
+    );
+    if (result) return result;
+  }
+
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey && geminiKey.trim().length > 10) {
     try {
@@ -80,12 +162,7 @@ async function analyzeWithOptionalLlm(
         };
         const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (text) {
-          const sev = text.toUpperCase().includes("CRITICAL")
-            ? "CRITICAL"
-            : text.toUpperCase().includes("HIGH")
-              ? "HIGH"
-              : "MEDIUM";
-          return { source: "GEMINI_LIVE", finding: text, severity: sev };
+          return { source: "GEMINI_LIVE", finding: text, severity: parseSeverityFromText(text) };
         }
       }
     } catch {
@@ -228,8 +305,7 @@ function test_RogueFakeClaim() public {
 
   // Scenario 1: Genuine Target Vulnerability Analysis + Deterministic Fork Drain Proof
   let spec: TargetVaultSpec;
-  let aiSource: "GEMINI_LIVE" | "OPENAI_LIVE" | "DETERMINISTIC_STATIC_ENGINE" =
-    "DETERMINISTIC_STATIC_ENGINE";
+  let aiSource: AiAnalysisSource = "DETERMINISTIC_STATIC_ENGINE";
   let findingTitle = "";
   let severity: "CRITICAL" | "HIGH" | "MEDIUM" = "CRITICAL";
 
