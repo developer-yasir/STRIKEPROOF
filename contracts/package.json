@@ -1,0 +1,19 @@
+{
+  "name": "strikeproof-contracts",
+  "version": "1.0.0",
+  "description": "StrikeProof Smart Contracts: On-Chain Bounty Mandate Registry, Guardrails, Kill-Switch & Vulnerable Target Vaults for HSK Chain",
+  "private": true,
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy:hsk-testnet": "hardhat run scripts/deploy.ts --network hskTestnet",
+    "deploy:hsk-mainnet": "hardhat run scripts/deploy.ts --network hskMainnet",
+    "deploy:sepolia": "hardhat run scripts/deploy.ts --network sepolia"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "dotenv": "^16.4.7",
+    "hardhat": "^2.22.17",
+    "typescript": "^5.7.2"
+  }
+}
