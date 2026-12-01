@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  anchorProofAndSettlementOnChain,
+  readOnChainMandateState,
+} from "@/lib/chain/hskOnChain";
 import { executeHspBountySettlement } from "@/lib/hsp/paymentOrchestrator";
 import { decryptPocBundle } from "@/lib/verifier/cryptoVault";
 import {
@@ -15,13 +19,18 @@ export async function POST(req: NextRequest) {
       network?: "sepolia" | "hashkey-testnet";
     };
 
+    const liveMandate = await readOnChainMandateState();
     const targetId = body.targetId || "trading-vault";
-    const mandatePolicy = body.mandatePolicy || {
-      mandateId: "0x37b861e6d9bea6a92b388293240f3da72dfac272968235a44dadc5098db1de1a",
-      maxPerBountyUsd: 5.0,
-      dailyCapUsd: 20.0,
-      spentTodayUsd: 0,
-      emergencyFrozen: false,
+    const mandatePolicy = {
+      mandateId:
+        liveMandate?.mandateId ||
+        body.mandatePolicy?.mandateId ||
+        "0x37b861e6d9bea6a92b388293240f3da72dfac272968235a44dadc5098db1de1a",
+      maxPerBountyUsd: liveMandate?.maxPerBountyUsd ?? body.mandatePolicy?.maxPerBountyUsd ?? 5.0,
+      dailyCapUsd: liveMandate?.dailyCapUsd ?? body.mandatePolicy?.dailyCapUsd ?? 20.0,
+      spentTodayUsd: liveMandate?.windowSpentUsd ?? body.mandatePolicy?.spentTodayUsd ?? 0,
+      emergencyFrozen:
+        liveMandate?.emergencyFrozen ?? body.mandatePolicy?.emergencyFrozen ?? false,
     };
 
     const audit = await runAuditAndDeterministicVerify({
@@ -49,7 +58,7 @@ export async function POST(req: NextRequest) {
     }
 
     const hunterAddress = (process.env.HUNTER_PAYOUT_ADDRESS ||
-      "0x70997970C51812dc3A010C7d01b50e0d17dc79C8") as `0x${string}`;
+      "0x67109BCdaCf0546c9f861fd1DABB29895f6d3c1B") as `0x${string}`;
 
     const settlement = await executeHspBountySettlement({
       bountyUsd: audit.bountyQuoteUsd,
@@ -58,6 +67,24 @@ export async function POST(req: NextRequest) {
       hunterAddress,
       network: body.network || "sepolia",
     });
+
+    // Anchor cryptographic PoC + Trace + HSP Flow ID directly on HashKey Chain Testnet (133)
+    const onChainAnchor = await anchorProofAndSettlementOnChain({
+      hunter: hunterAddress,
+      pocHash: audit.pocHash,
+      traceHash: audit.traceHash,
+      severity: audit.severity,
+      bountyUsd: audit.bountyQuoteUsd,
+      drainedUsd: audit.forkMetrics.drainedUsd,
+      hspFlowId: settlement.flowId,
+    });
+
+    if (onChainAnchor.anchored && onChainAnchor.settleTxHash && onChainAnchor.explorerUrl) {
+      settlement.txSignature = onChainAnchor.settleTxHash;
+      settlement.explorerUrl = onChainAnchor.explorerUrl;
+    }
+
+    const updatedMandate = await readOnChainMandateState();
 
     // Release decryption key ONLY after HSP settlement confirms attribution & finality
     let unlockedSecret: string | null = null;
@@ -81,6 +108,8 @@ export async function POST(req: NextRequest) {
         },
       },
       settlement,
+      onChainAnchor,
+      onChainMandate: updatedMandate,
       unlockedSecret,
     });
   } catch (err) {

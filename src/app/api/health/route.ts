@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readOnChainMandateState } from "@/lib/chain/hskOnChain";
 import { getDemoPayerAccount } from "@/lib/hsp/eip712Signer";
 import { checkHspHealth } from "@/lib/hsp/mcpClient";
 
@@ -27,7 +28,11 @@ async function checkHskTestnetRpc() {
 }
 
 export async function GET() {
-  const [hsp, hskTestnet] = await Promise.all([checkHspHealth(), checkHskTestnetRpc()]);
+  const [hsp, hskTestnet, onChainMandate] = await Promise.all([
+    checkHspHealth(),
+    checkHskTestnetRpc(),
+    readOnChainMandateState(),
+  ]);
   const payer = getDemoPayerAccount();
 
   const aiEngine = process.env.DEEPSEEK_API_KEY?.trim()
@@ -42,6 +47,7 @@ export async function GET() {
     ok: true,
     hsp,
     hskTestnet,
+    onChainMandate,
     aiEngine,
     payerAddress: payer.address,
     hunterAddress:

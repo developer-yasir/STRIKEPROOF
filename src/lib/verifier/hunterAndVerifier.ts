@@ -59,6 +59,13 @@ function parseSeverityFromText(text: string): "CRITICAL" | "HIGH" | "MEDIUM" {
   return upper.includes("CRITICAL") ? "CRITICAL" : upper.includes("HIGH") ? "HIGH" : "MEDIUM";
 }
 
+function cleanDiagnosisText(text: string): string {
+  return text
+    .replace(/^\*{1,2}(CRITICAL|HIGH|MEDIUM)\*{1,2}\s*[—–:-]?\s*/i, "")
+    .replace(/\*\*/g, "")
+    .trim();
+}
+
 async function callOpenAiCompatibleAudit(
   endpoint: string,
   apiKey: string,
@@ -103,7 +110,7 @@ async function callOpenAiCompatibleAudit(
     };
     const text = json.choices?.[0]?.message?.content?.trim();
     if (!text) return null;
-    return { source, finding: text, severity: parseSeverityFromText(text) };
+    return { source, finding: cleanDiagnosisText(text), severity: parseSeverityFromText(text) };
   } catch {
     return null;
   }
@@ -421,7 +428,8 @@ function test_ExploitCustomInvariant() public {
     };
   }
 
-  const secretPayload = `${spec.exploitTestCode}\n\n${spec.remediationPatch}`;
+  const runTag = `// StrikeProof Verifiable Audit Run #${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  const secretPayload = `${runTag}\n${spec.exploitTestCode}\n\n${spec.remediationPatch}`;
   const encrypted = encryptPocWithCommitHash(secretPayload);
 
   const terminalLogs = [
