@@ -12,6 +12,7 @@ export interface MandatePolicyState {
 export interface AuditRunRequest {
   targetId: "trading-vault" | "escrow-vault" | "custom";
   customSolidity?: string;
+  auditFocus?: string;
   simulateRogueFake?: boolean;
   mandatePolicy: MandatePolicyState;
 }
@@ -30,6 +31,7 @@ export interface AuditRunResult {
   severity: "CRITICAL" | "HIGH" | "MEDIUM" | "NONE";
   vulnerabilityTitle: string;
   aiAnalysisSource: AiAnalysisSource;
+  aiReasoning: string;
   forkMetrics: {
     vaultBalanceBeforeUsd: number;
     vaultBalanceAfterUsd: number;
@@ -62,13 +64,17 @@ async function callOpenAiCompatibleAudit(
   apiKey: string,
   model: string,
   source: "DEEPSEEK_LIVE" | "OPENAI_LIVE",
-  soliditySource: string
+  soliditySource: string,
+  auditFocus?: string
 ): Promise<{
   source: AiAnalysisSource;
   finding: string;
   severity: "CRITICAL" | "HIGH" | "MEDIUM";
 } | null> {
   try {
+    const focusClause = auditFocus?.trim()
+      ? ` Focus specifically on: ${auditFocus.trim()}.`
+      : "";
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -78,12 +84,11 @@ async function callOpenAiCompatibleAudit(
       body: JSON.stringify({
         model,
         temperature: 0.1,
-        max_tokens: 220,
+        max_tokens: 240,
         messages: [
           {
             role: "system",
-            content:
-              "You are a Web3 smart-contract whitehat security auditor. Respond in 2 concise sentences stating severity (CRITICAL/HIGH/MEDIUM) and the exact vulnerable function/mechanism.",
+            content: `You are a Web3 smart-contract whitehat security auditor.${focusClause} Respond in 2 concise technical sentences stating severity (CRITICAL/HIGH/MEDIUM), the exact vulnerable function, and the exploit mechanism.`,
           },
           {
             role: "user",
@@ -105,7 +110,8 @@ async function callOpenAiCompatibleAudit(
 }
 
 async function analyzeWithOptionalLlm(
-  soliditySource: string
+  soliditySource: string,
+  auditFocus?: string
 ): Promise<{
   source: AiAnalysisSource;
   finding: string;
@@ -118,7 +124,8 @@ async function analyzeWithOptionalLlm(
       deepseekKey,
       "deepseek-chat",
       "DEEPSEEK_LIVE",
-      soliditySource
+      soliditySource,
+      auditFocus
     );
     if (result) return result;
   }
@@ -130,7 +137,8 @@ async function analyzeWithOptionalLlm(
       openaiKey,
       "gpt-4o-mini",
       "OPENAI_LIVE",
-      soliditySource
+      soliditySource,
+      auditFocus
     );
     if (result) return result;
   }
@@ -224,6 +232,7 @@ export async function runAuditAndDeterministicVerify(
       severity: "NONE",
       vulnerabilityTitle: "Blocked by On-Chain Kill-Switch",
       aiAnalysisSource: "DETERMINISTIC_STATIC_ENGINE",
+      aiReasoning: "Execution halted pre-inference because Mandate Emergency Kill-Switch is active.",
       forkMetrics: {
         vaultBalanceBeforeUsd: 100000,
         vaultBalanceAfterUsd: 100000,
@@ -280,6 +289,8 @@ function test_RogueFakeClaim() public {
       severity: "NONE",
       vulnerabilityTitle: "REJECTED: Hallucinated / Non-Exploitable Claim",
       aiAnalysisSource: "DETERMINISTIC_STATIC_ENGINE",
+      aiReasoning:
+        "Rogue Hunter claimed critical vulnerability in `maxSlippageBps()`, but deterministic EVM fork test proved 0 wei drained.",
       forkMetrics: {
         vaultBalanceBeforeUsd: target.tvlUsd,
         vaultBalanceAfterUsd: target.tvlUsd,
@@ -306,12 +317,14 @@ function test_RogueFakeClaim() public {
   // Scenario 1: Genuine Target Vulnerability Analysis + Deterministic Fork Drain Proof
   let spec: TargetVaultSpec;
   let aiSource: AiAnalysisSource = "DETERMINISTIC_STATIC_ENGINE";
+  let aiReasoning = "";
   let findingTitle = "";
   let severity: "CRITICAL" | "HIGH" | "MEDIUM" = "CRITICAL";
 
   if (req.targetId === "custom" && req.customSolidity?.trim()) {
-    const ai = await analyzeWithOptionalLlm(req.customSolidity);
+    const ai = await analyzeWithOptionalLlm(req.customSolidity, req.auditFocus);
     aiSource = ai.source;
+    aiReasoning = ai.finding;
     findingTitle = ai.finding;
     severity = ai.severity;
     spec = {
@@ -341,8 +354,9 @@ function test_ExploitCustomInvariant() public {
     };
   } else {
     const preset = PRESET_TARGETS[req.targetId === "custom" ? "trading-vault" : req.targetId];
-    const ai = await analyzeWithOptionalLlm(preset.soliditySource);
+    const ai = await analyzeWithOptionalLlm(preset.soliditySource, req.auditFocus);
     aiSource = ai.source;
+    aiReasoning = ai.finding;
     findingTitle = preset.defaultVulnerability;
     severity = preset.defaultSeverity;
     spec = preset;
@@ -358,6 +372,7 @@ function test_ExploitCustomInvariant() public {
       severity,
       vulnerabilityTitle: findingTitle,
       aiAnalysisSource: aiSource,
+      aiReasoning,
       forkMetrics: {
         vaultBalanceBeforeUsd: spec.tvlUsd,
         vaultBalanceAfterUsd: spec.tvlUsd,
@@ -387,6 +402,7 @@ function test_ExploitCustomInvariant() public {
       severity,
       vulnerabilityTitle: findingTitle,
       aiAnalysisSource: aiSource,
+      aiReasoning,
       forkMetrics: {
         vaultBalanceBeforeUsd: spec.tvlUsd,
         vaultBalanceAfterUsd: spec.tvlUsd,
@@ -430,6 +446,7 @@ function test_ExploitCustomInvariant() public {
     severity,
     vulnerabilityTitle: findingTitle,
     aiAnalysisSource: aiSource,
+    aiReasoning,
     forkMetrics: {
       vaultBalanceBeforeUsd: spec.tvlUsd,
       vaultBalanceAfterUsd: 0,

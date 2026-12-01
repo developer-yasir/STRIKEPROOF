@@ -30,10 +30,19 @@ export async function GET() {
   const [hsp, hskTestnet] = await Promise.all([checkHspHealth(), checkHskTestnetRpc()]);
   const payer = getDemoPayerAccount();
 
+  const aiEngine = process.env.DEEPSEEK_API_KEY?.trim()
+    ? "DEEPSEEK_LIVE"
+    : process.env.OPENAI_API_KEY?.trim()
+      ? "OPENAI_LIVE"
+      : process.env.GEMINI_API_KEY?.trim()
+        ? "GEMINI_LIVE"
+        : "DETERMINISTIC_STATIC_ENGINE";
+
   return NextResponse.json({
     ok: true,
     hsp,
     hskTestnet,
+    aiEngine,
     payerAddress: payer.address,
     hunterAddress:
       process.env.HUNTER_PAYOUT_ADDRESS || "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",

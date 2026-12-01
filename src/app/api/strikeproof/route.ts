@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
     const audit = await runAuditAndDeterministicVerify({
       targetId,
       customSolidity: body.customSolidity,
+      auditFocus: body.auditFocus,
       simulateRogueFake: Boolean(body.simulateRogueFake),
       mandatePolicy,
     });

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  BrainCircuit,
   CheckCircle2,
   Code2,
   Cpu,
@@ -15,6 +16,7 @@ import {
   Power,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Unlock,
   Zap,
@@ -23,6 +25,7 @@ import {
 interface HealthResponse {
   hsp: { liveReachable: boolean; endpoint: string; reason?: string };
   hskTestnet: { reachable: boolean; chainId: number; blockNumber: number | null };
+  aiEngine?: string;
   payerAddress: string;
   hunterAddress: string;
 }
@@ -45,6 +48,7 @@ interface StrikeProofResponse {
     severity: "CRITICAL" | "HIGH" | "MEDIUM" | "NONE";
     vulnerabilityTitle: string;
     aiAnalysisSource: string;
+    aiReasoning?: string;
     forkMetrics: {
       vaultBalanceBeforeUsd: number;
       vaultBalanceAfterUsd: number;
@@ -105,6 +109,9 @@ contract CustomDeFiVault {
 }`
   );
 
+  const [auditFocus, setAuditFocus] = useState<string>(
+    "Hunt for unauthenticated callbacks, slippage bypasses, and CEI state-replay drains"
+  );
   const [killSwitchActive, setKillSwitchActive] = useState(false);
   const [spentTodayUsd, setSpentTodayUsd] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -133,6 +140,7 @@ contract CustomDeFiVault {
         body: JSON.stringify({
           targetId,
           customSolidity: targetId === "custom" ? customSolidity : undefined,
+          auditFocus,
           simulateRogueFake,
           network,
           mandatePolicy: {
@@ -206,8 +214,21 @@ contract CustomDeFiVault {
             </span>
           </div>
 
+          <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                health?.aiEngine && health.aiEngine !== "DETERMINISTIC_STATIC_ENGINE"
+                  ? "bg-emerald-400 animate-pulse"
+                  : "bg-slate-400"
+              }`}
+            />
+            <span className="text-slate-300">
+              AI: {health?.aiEngine || "DEEPSEEK_LIVE"}
+            </span>
+          </div>
+
           <div className="rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-[11px] text-slate-400">
-            Payer: {health?.payerAddress ? `${health.payerAddress.slice(0, 8)}...` : "0xf39Fd6..."}
+            Payer: {health?.payerAddress ? `${health.payerAddress.slice(0, 8)}...` : "0xD43f66..."}
           </div>
         </div>
       </header>
@@ -322,6 +343,39 @@ contract CustomDeFiVault {
             />
           </div>
         )}
+
+        {/* AI Red-Team Prompt Injection / Focus Box */}
+        <div className="mb-5 rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-4">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs font-semibold text-indigo-200">
+              <BrainCircuit className="h-4 w-4 text-indigo-400" />
+              AI Red-Team Hunter Directive (Injected into Live {health?.aiEngine || "AI"} Engine)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                "Callback & Slippage Drain",
+                "CEI & Reentrancy Replay",
+                "Access Control & Auth Bypass",
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setAuditFocus(preset)}
+                  className="rounded-md border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-[11px] text-indigo-300 transition hover:bg-indigo-500/25"
+                >
+                  + {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+          <input
+            type="text"
+            value={auditFocus}
+            onChange={(e) => setAuditFocus(e.target.value)}
+            placeholder="Enter custom exploit hunt directive for the AI Hunter Agent..."
+            className="w-full rounded-lg border border-slate-700/80 bg-[#06090F] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+          />
+        </div>
 
         {/* Primary Action Buttons */}
         <div className="flex flex-wrap items-center gap-3">
@@ -486,12 +540,24 @@ contract CustomDeFiVault {
                   </div>
                 </div>
 
+                <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3.5 text-xs">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 font-semibold text-indigo-200">
+                      <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+                      AI Hunter Intelligence Diagnosis
+                    </span>
+                    <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-300 ring-1 ring-indigo-500/40">
+                      {audit.aiAnalysisSource}
+                    </span>
+                  </div>
+                  <p className="leading-relaxed text-slate-200">
+                    {audit.aiReasoning || audit.vulnerabilityTitle}
+                  </p>
+                </div>
+
                 <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 text-xs">
                   <div className="mb-1 flex items-center justify-between">
-                    <span className="font-semibold text-slate-200">Finding Summary</span>
-                    <span className="font-mono text-[10px] text-cyan-400">
-                      Engine: {audit.aiAnalysisSource}
-                    </span>
+                    <span className="font-semibold text-slate-200">Deterministic Finding & Hashes</span>
                   </div>
                   <p className="text-slate-300">{audit.vulnerabilityTitle}</p>
                   <div className="mt-2 grid grid-cols-1 gap-1.5 border-t border-slate-800/80 pt-2 font-mono text-[11px] text-slate-400">
