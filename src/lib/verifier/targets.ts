@@ -22,7 +22,7 @@ export const PRESET_TARGETS: Record<"trading-vault" | "escrow-vault", TargetVaul
     chainLabel: "HSKChain Testnet (133)",
     contractAddress:
       process.env.NEXT_PUBLIC_TRADING_VAULT_ADDRESS ||
-      "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+      "0x6786c494f50689aDaa75318884258718Df8Bda7f",
     soliditySource: `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
@@ -74,7 +74,7 @@ function test_ExploitArbitrageCallbackDrain() public {
     chainLabel: "HSKChain Testnet (133)",
     contractAddress:
       process.env.NEXT_PUBLIC_ESCROW_VAULT_ADDRESS ||
-      "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+      "0x57cBda7a45fD725dDfc04f44c8262327f23d7638",
     soliditySource: `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 

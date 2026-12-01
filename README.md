@@ -91,6 +91,16 @@ Open `http://localhost:3000`.
 
 ---
 
+## 🌐 Deployed Contracts (HSKChain Testnet — Chain ID `133`)
+| Contract | Address | Explorer |
+|---|---|---|
+| **BountyMandateRegistry** | `0x5d56e4C9BA7dB41c478eB401B60C24beD37f8B80` | [View on Explorer](https://testnet-explorer.hsk.xyz/address/0x5d56e4C9BA7dB41c478eB401B60C24beD37f8B80) |
+| **VulnerableTradingVault** | `0x6786c494f50689aDaa75318884258718Df8Bda7f` | [View on Explorer](https://testnet-explorer.hsk.xyz/address/0x6786c494f50689aDaa75318884258718Df8Bda7f) |
+| **VulnerableEscrowVault** | `0x57cBda7a45fD725dDfc04f44c8262327f23d7638` | [View on Explorer](https://testnet-explorer.hsk.xyz/address/0x57cBda7a45fD725dDfc04f44c8262327f23d7638) |
+| **MockUSDC (6 dec)** | `0x6c4503C08a035cf1A1335666a18D70Fc63B8D0B2` | [View on Explorer](https://testnet-explorer.hsk.xyz/address/0x6c4503C08a035cf1A1335666a18D70Fc63B8D0B2) |
+
+* **Registered On-Chain `mandateId`:** `0x37b861e6d9bea6a92b388293240f3da72dfac272968235a44dadc5098db1de1a`
+
 ## 🌐 HashKey Chain Network Reference
 | Network | Chain ID | RPC Endpoint | Explorer |
 |---|---:|---|---|

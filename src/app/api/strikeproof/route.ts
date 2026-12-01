@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
     const targetId = body.targetId || "trading-vault";
     const mandatePolicy = body.mandatePolicy || {
-      mandateId: "0x8a72f0f4c2419a8f49d5613e0f877292e6854d1b1d707f0226502d2f0c2e0a11",
+      mandateId: "0x37b861e6d9bea6a92b388293240f3da72dfac272968235a44dadc5098db1de1a",
       maxPerBountyUsd: 5.0,
       dailyCapUsd: 20.0,
       spentTodayUsd: 0,
