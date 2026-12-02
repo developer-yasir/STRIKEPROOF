@@ -99,7 +99,11 @@ export async function executeHspBountySettlement(
   if (useLive) {
     // 1. get_chain_config
     const t1 = Date.now();
-    const chainConfig = await hspMcpApi.getChainConfig(network);
+    const rawCfg = await hspMcpApi.getChainConfig(network);
+    const chainConfig: HspChainConfig =
+      "chains" in rawCfg && Array.isArray(rawCfg.chains)
+        ? rawCfg.chains.find((c) => c.network === network) || rawCfg.chains[0] || DEFAULT_CONFIGS[network]
+        : (rawCfg as HspChainConfig);
     steps.push({
       step: 1,
       tool: "get_chain_config",
@@ -123,9 +127,14 @@ export async function executeHspBountySettlement(
       data: { flow_id: order.flow_id, payment_request_id: order.payment_request_id },
     });
 
-    // 3. estimate_fee
+    // 3. estimate_fee (non-fatal if optional on selected rail)
     const t3 = Date.now();
-    const fee = await hspMcpApi.estimateFee(order.flow_id, chainConfig.network);
+    let fee: Record<string, unknown> = {};
+    try {
+      fee = await hspMcpApi.estimateFee(order.flow_id, chainConfig.network);
+    } catch (e) {
+      fee = { note: e instanceof Error ? e.message : "fee preview skipped" };
+    }
     steps.push({
       step: 3,
       tool: "estimate_fee",

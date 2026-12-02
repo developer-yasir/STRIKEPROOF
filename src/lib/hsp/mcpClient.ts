@@ -9,6 +9,8 @@ import type {
 
 const HSP_MCP_URL = process.env.HSP_MCP_URL || "https://mcp-qa.hashkeymerchant.com/";
 
+let cachedSessionId: string | null = null;
+
 export interface HspHealthStatus {
   liveReachable: boolean;
   endpoint: string;
@@ -41,6 +43,67 @@ export async function checkHspHealth(): Promise<HspHealthStatus> {
   }
 }
 
+async function ensureMcpSession(): Promise<string | null> {
+  if (cachedSessionId) return cachedSessionId;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(HSP_MCP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2024-11-05",
+          capabilities: {},
+          clientInfo: { name: "strikeproof", version: "1.0.0" },
+        },
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    const sid = res.headers.get("mcp-session-id") || res.headers.get("Mcp-Session-Id");
+    if (sid) {
+      cachedSessionId = sid;
+      // Send initialized notification (best-effort per MCP Streamable HTTP spec)
+      await fetch(HSP_MCP_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          "Mcp-Session-Id": sid,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      }).catch(() => {});
+    }
+    return cachedSessionId;
+  } catch {
+    return null;
+  }
+}
+
+function parseMcpBody(contentType: string, rawText: string): Record<string, unknown> {
+  if (
+    contentType.includes("text/event-stream") ||
+    rawText.startsWith("event:") ||
+    rawText.startsWith("data:")
+  ) {
+    const dataLines = rawText
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trim())
+      .filter(Boolean);
+    const lastPayload = dataLines[dataLines.length - 1] || "{}";
+    return JSON.parse(lastPayload);
+  }
+  return JSON.parse(rawText);
+}
+
 /**
  * Calls an official HSP MCP tool via Streamable HTTP JSON-RPC 2.0.
  */
@@ -48,15 +111,19 @@ export async function callHspMcpTool<T>(
   toolName: string,
   args: Record<string, unknown>
 ): Promise<T> {
+  const sid = await ensureMcpSession();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+  };
+  if (sid) headers["Mcp-Session-Id"] = sid;
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), 12000);
 
   const response = await fetch(HSP_MCP_URL, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
+    headers,
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: Date.now(),
@@ -72,35 +139,32 @@ export async function callHspMcpTool<T>(
   clearTimeout(timeout);
 
   if (!response.ok) {
+    if (response.status === 400 || response.status === 404) cachedSessionId = null;
     throw new Error(`HSP MCP HTTP ${response.status}: ${await response.text()}`);
   }
 
-  const contentType = response.headers.get("content-type") || "";
-  const rawText = await response.text();
-
-  // Streamable HTTP may return SSE ("data: {...}") or direct JSON
-  let parsed: Record<string, unknown>;
-  if (contentType.includes("text/event-stream") || rawText.startsWith("event:") || rawText.startsWith("data:")) {
-    const dataLines = rawText
-      .split("\n")
-      .filter((line) => line.startsWith("data:"))
-      .map((line) => line.slice(5).trim())
-      .filter(Boolean);
-    const lastPayload = dataLines[dataLines.length - 1] || "{}";
-    parsed = JSON.parse(lastPayload);
-  } else {
-    parsed = JSON.parse(rawText);
-  }
+  const parsed = parseMcpBody(response.headers.get("content-type") || "", await response.text());
 
   if (parsed.error) {
     throw new Error(`HSP MCP Tool Error (${toolName}): ${JSON.stringify(parsed.error)}`);
   }
 
-  const result = parsed.result as { content?: Array<{ type: string; text?: string }> } | T;
+  const result = parsed.result as {
+    isError?: boolean;
+    content?: Array<{ type: string; text?: string }>;
+  } | T;
+
   if (result && typeof result === "object" && "content" in result && Array.isArray(result.content)) {
     const textPart = result.content.find((c) => c.type === "text" && c.text);
+    if (result.isError) {
+      throw new Error(`HSP Tool ${toolName} returned error: ${textPart?.text || "unknown"}`);
+    }
     if (textPart?.text) {
-      return JSON.parse(textPart.text) as T;
+      try {
+        return JSON.parse(textPart.text) as T;
+      } catch {
+        return { raw: textPart.text } as unknown as T;
+      }
     }
   }
   return result as T;
@@ -108,7 +172,7 @@ export async function callHspMcpTool<T>(
 
 export const hspMcpApi = {
   getChainConfig: (network = "sepolia") =>
-    callHspMcpTool<HspChainConfig>("get_chain_config", { network }),
+    callHspMcpTool<HspChainConfig | { chains?: HspChainConfig[] }>("get_chain_config", { network }),
   createOrder: (merchant_name: string, cart_mandate: HspCartMandate) =>
     callHspMcpTool<HspCreateOrderResult>("create_order", { merchant_name, cart_mandate }),
   getOrder: (flow_id: string) => callHspMcpTool<Record<string, unknown>>("get_order", { flow_id }),
