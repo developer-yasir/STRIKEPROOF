@@ -89,7 +89,13 @@ sequenceDiagram
 | **MockUSDC (6 dec)** | Testnet vault liquidity & demo settlement token | `0x6c4503C08a035cf1A1335666a18D70Fc63B8D0B2` | [View Contract](https://testnet-explorer.hskchain.net/address/0x6c4503C08a035cf1A1335666a18D70Fc63B8D0B2) |
 
 * **Registered On-Chain `mandateId`:** `0x37b861e6d9bea6a92b388293240f3da72dfac272968235a44dadc5098db1de1a`
-* **Sample Verified On-Chain Settlement Anchor Tx:** [View on HSK Testnet Explorer](https://testnet-explorer.hskchain.net/tx/0x52609cc2232fede2934efed2afd303afb7e226df8b788e6637411cca9cca135a)
+* **Verified On-Chain Proof & Settlement Anchor Tx (HSK Chain 133):** [View on HSK Testnet Explorer](https://testnet-explorer.hskchain.net/tx/0x52609cc2232fede2934efed2afd303afb7e226df8b788e6637411cca9cca135a)
+* **Live HSP QA MCP Settlement Proof (`LIVE_HSP_MCP` · Ethereum Sepolia):**
+  * **Gateway Endpoint:** `https://mcp-qa.hashkeymerchant.com/` (`attribution_verified: true`, `merchant_name: "strikeproof"`)
+  * **Flow ID:** `a7cd85ba-0135-4fac-af42-bd073b255d42` (`payment_request_id: sp-1796270951537-3e18f4`)
+  * **Settled Asset & Protocol:** `1.000201 USDC` (`0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238`) via `EIP-3009` (`TransferWithAuthorization`)
+  * **Ethereum Sepolia Settlement Tx:** [`0xf7db3668e1394d3b8bea5199c5c9e4808e4e4861b926ace1cc884c5f0e272e6e`](https://sepolia.etherscan.io/tx/0xf7db3668e1394d3b8bea5199c5c9e4808e4e4861b926ace1cc884c5f0e272e6e)
+  * **Paired HSK Chain Testnet Anchor Tx (Attestation #4):** [`0xaaf7d1d97708eda93bcf79e5c8d5f1088d584d5a9b2cf61e83c27bd9ebf13d50`](https://testnet-explorer.hskchain.net/tx/0xaaf7d1d97708eda93bcf79e5c8d5f1088d584d5a9b2cf61e83c27bd9ebf13d50)
 
 ---
 

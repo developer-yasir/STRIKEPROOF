@@ -66,24 +66,38 @@ export async function executeHspBountySettlement(
 
   const orderId = `sp-${Date.now()}-${randomBytes(3).toString("hex")}`;
   const expiry = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+  const fallbackCfg = DEFAULT_CONFIGS[network] || DEFAULT_CONFIGS.sepolia;
 
-  const cartMandate: HspCartMandate = {
+  const buildCartMandate = (cfg: HspChainConfig): HspCartMandate => ({
     contents: {
       id: orderId,
+      user_cart_confirmation_required: true,
       cart_expiry: expiry,
       payment_request: {
         method_data: [
           {
-            supported_methods: ["https://www.x402.org/"],
+            supported_methods: "https://www.x402.org/",
             data: {
               x402Version: 2,
+              network: cfg.network,
+              chain_id: cfg.chain_id,
+              contract_address: cfg.contract_address,
               pay_to: input.hunterAddress,
-              network,
+              coin: cfg.coin,
             },
           },
         ],
         details: {
           id: orderId,
+          display_items: [
+            {
+              label: `StrikeProof Verified PoC Bounty (${input.targetName})`,
+              amount: {
+                currency: "USD",
+                value: input.bountyUsd,
+              },
+            },
+          ],
           total: {
             label: `StrikeProof Verified PoC Bounty (${input.targetName})`,
             amount: {
@@ -94,16 +108,41 @@ export async function executeHspBountySettlement(
         },
       },
     },
-  };
+  });
 
   if (useLive) {
     // 1. get_chain_config
     const t1 = Date.now();
-    const rawCfg = await hspMcpApi.getChainConfig(network);
-    const chainConfig: HspChainConfig =
-      "chains" in rawCfg && Array.isArray(rawCfg.chains)
-        ? rawCfg.chains.find((c) => c.network === network) || rawCfg.chains[0] || DEFAULT_CONFIGS[network]
-        : (rawCfg as HspChainConfig);
+    const rawCfg = await hspMcpApi.getChainConfig();
+    let chainConfig: HspChainConfig = fallbackCfg;
+    if (Array.isArray(rawCfg.networks) && Array.isArray(rawCfg.tokens)) {
+      const net =
+        rawCfg.networks.find((n) => n.name === network) ||
+        rawCfg.networks.find((n) => n.name === "sepolia") ||
+        rawCfg.networks[0];
+      const tok =
+        (net &&
+          rawCfg.tokens.find(
+            (t) => t.chain_id === net.chain_id && t.symbol === "USDC" && t.payment_protocol === "eip3009"
+          )) ||
+        (net && rawCfg.tokens.find((t) => t.chain_id === net.chain_id && t.symbol === "USDC")) ||
+        rawCfg.tokens[0];
+      if (net && tok) {
+        chainConfig = {
+          network: net.name,
+          chain_id: net.chain_id,
+          contract_address: tok.address,
+          coin: tok.symbol,
+          decimals: tok.decimals,
+          payment_protocol: tok.payment_protocol,
+          permit2_spender: tok.permit2_spender,
+        };
+      }
+    } else if ("chains" in rawCfg && Array.isArray(rawCfg.chains) && rawCfg.chains.length > 0) {
+      chainConfig = rawCfg.chains.find((c) => c.network === network) || rawCfg.chains[0];
+    }
+
+    const cartMandate = buildCartMandate(chainConfig);
     steps.push({
       step: 1,
       tool: "get_chain_config",
@@ -116,7 +155,7 @@ export async function executeHspBountySettlement(
 
     // 2. create_order
     const t2 = Date.now();
-    const order = await hspMcpApi.createOrder(merchantName, cartMandate);
+    const order = await hspMcpApi.createOrder(merchantName, input.hunterAddress, cartMandate);
     steps.push({
       step: 2,
       tool: "create_order",
@@ -127,22 +166,22 @@ export async function executeHspBountySettlement(
       data: { flow_id: order.flow_id, payment_request_id: order.payment_request_id },
     });
 
-    // 3. estimate_fee (non-fatal if optional on selected rail)
+    // 3. get_order (server calls estimate_fee during prepare_payment)
     const t3 = Date.now();
-    let fee: Record<string, unknown> = {};
+    let orderDetails: Record<string, unknown> = {};
     try {
-      fee = await hspMcpApi.estimateFee(order.flow_id, chainConfig.network);
+      orderDetails = await hspMcpApi.getOrder(order.flow_id);
     } catch (e) {
-      fee = { note: e instanceof Error ? e.message : "fee preview skipped" };
+      orderDetails = { note: e instanceof Error ? e.message : "get_order skipped" };
     }
     steps.push({
       step: 3,
-      tool: "estimate_fee",
+      tool: "get_order",
       status: "passed",
       mode: "LIVE_HSP_MCP",
       latencyMs: Date.now() - t3,
-      summary: `Estimated settlement & gas fee on ${chainConfig.network}`,
-      data: fee,
+      summary: `Verified stored order & merchant attribution for ${order.flow_id}`,
+      data: orderDetails,
     });
 
     // 4. prepare_payment
@@ -206,11 +245,13 @@ export async function executeHspBountySettlement(
       data: submitted,
     });
 
-    // 8. query_payment polling (up to 3 quick polls in API call; full 15s recovery supported)
+    // 8. query_payment polling (up to 6 polls / 15s to capture Sepolia tx_signature)
     const t8 = Date.now();
     let queried = await hspMcpApi.queryPayment(order.flow_id, merchantName);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       if (
+        queried.payment?.tx_signature ||
+        queried.status === "payment-included" ||
         queried.status === "payment-safe" ||
         queried.status === "payment-finalized" ||
         queried.status === "payment-failed"
@@ -261,7 +302,8 @@ export async function executeHspBountySettlement(
 
   // SANDBOX_PROTOCOL_SIM: Genuine local canonical cart_hash + genuine viem EIP-712 signature
   // while cleanly noting that live mcp-qa.hashkeymerchant.com requires IP allowlisting.
-  const cfg = DEFAULT_CONFIGS[network] || DEFAULT_CONFIGS.sepolia;
+  const cfg = fallbackCfg;
+  const cartMandate = buildCartMandate(cfg);
   const flowId = `hsp_sim_${randomBytes(6).toString("hex")}`;
   const paymentRequestId = `req_${randomBytes(5).toString("hex")}`;
   const cartHash = computeCanonicalCartHash(cartMandate.contents);

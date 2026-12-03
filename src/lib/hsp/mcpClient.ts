@@ -1,11 +1,11 @@
 import https from "node:https";
 import type {
   HspCartMandate,
-  HspChainConfig,
   HspCreateOrderResult,
   HspFinalizePaymentResult,
   HspPreparePaymentResult,
   HspQueryPaymentResult,
+  HspRawChainConfigResponse,
 } from "./types";
 
 const HSP_MCP_URL = process.env.HSP_MCP_URL || "https://mcp-qa.hashkeymerchant.com/";
@@ -219,13 +219,15 @@ export async function callHspMcpTool<T>(
 }
 
 export const hspMcpApi = {
-  getChainConfig: (network = "sepolia") =>
-    callHspMcpTool<HspChainConfig | { chains?: HspChainConfig[] }>("get_chain_config", { network }),
-  createOrder: (merchant_name: string, cart_mandate: HspCartMandate) =>
-    callHspMcpTool<HspCreateOrderResult>("create_order", { merchant_name, cart_mandate }),
+  getChainConfig: () => callHspMcpTool<HspRawChainConfigResponse>("get_chain_config", {}),
+  createOrder: (merchant_name: string, pay_to: `0x${string}`, cart_mandate: HspCartMandate) =>
+    callHspMcpTool<HspCreateOrderResult>("create_order", { merchant_name, pay_to, cart_mandate }),
   getOrder: (flow_id: string) => callHspMcpTool<Record<string, unknown>>("get_order", { flow_id }),
-  estimateFee: (flow_id: string, network: string) =>
-    callHspMcpTool<Record<string, unknown>>("estimate_fee", { flow_id, network }),
+  estimateFee: (args: {
+    payment_request_id: string;
+    payment_payload: string;
+    merchant_name: string;
+  }) => callHspMcpTool<Record<string, unknown>>("estimate_fee", args),
   preparePayment: (flow_id: string, payer: `0x${string}`, protocol: string) =>
     callHspMcpTool<HspPreparePaymentResult>("prepare_payment", { flow_id, payer, protocol }),
   finalizePayment: (args: {

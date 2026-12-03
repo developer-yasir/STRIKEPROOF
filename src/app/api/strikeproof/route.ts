@@ -79,7 +79,12 @@ export async function POST(req: NextRequest) {
       hspFlowId: settlement.flowId,
     });
 
-    if (onChainAnchor.anchored && onChainAnchor.settleTxHash && onChainAnchor.explorerUrl) {
+    if (
+      !settlement.txSignature.startsWith("0x") &&
+      onChainAnchor.anchored &&
+      onChainAnchor.settleTxHash &&
+      onChainAnchor.explorerUrl
+    ) {
       settlement.txSignature = onChainAnchor.settleTxHash;
       settlement.explorerUrl = onChainAnchor.explorerUrl;
     }
